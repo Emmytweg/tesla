@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
-import { FBXLoader } from 'three/addons/loaders/FBXLoader.js'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
-const MODEL_URL = `${import.meta.env.BASE_URL}models/tesla-roadster-2020.fbx`
+const MODEL_URL = `${import.meta.env.BASE_URL}models/tesla-roadster-2020.glb`
 const ARRIVAL_SECONDS = 7.4
 const START_Z = -42
 const PARK_Z = 0
@@ -105,28 +106,19 @@ function RoadsterAsset({ onLoaded, onError, wheelPivots, paintColor }) {
   useEffect(() => {
     let disposed = false
     const manager = new THREE.LoadingManager()
-    const textureRoot = new URL(
-      `${import.meta.env.BASE_URL}models/textures/`,
-      window.location.href,
-    ).href
-
-    manager.setURLModifier((url) => {
-      if (url.startsWith('data:') || url.startsWith('blob:')) return url
-      const fileName = decodeURIComponent(url.replace(/\\/g, '/').split('/').pop() || '')
-      if (fileName.toLowerCase().endsWith('.fbx')) return url
-      return `${textureRoot}${encodeURIComponent(fileName)}`
-    })
     manager.onError = (url) => console.error(`Roadster asset request failed: ${url}`)
 
-    const loader = new FBXLoader(manager)
+    const loader = new GLTFLoader(manager)
+    loader.setMeshoptDecoder(MeshoptDecoder)
     loader.load(
       MODEL_URL,
-      (root) => {
+      (gltf) => {
         if (disposed) {
-          disposeModel(root)
+          disposeModel(gltf.scene)
           return
         }
 
+        const root = gltf.scene
         const bounds = new THREE.Box3().setFromObject(root)
         const size = bounds.getSize(new THREE.Vector3())
         root.scale.multiplyScalar(7.2 / Math.max(size.x, size.y, size.z))
@@ -150,7 +142,7 @@ function RoadsterAsset({ onLoaded, onError, wheelPivots, paintColor }) {
       undefined,
       (error) => {
         if (!disposed) {
-          console.error('Roadster FBX failed to load.', error)
+          console.error('Roadster GLB failed to load.', error)
           callbacks.current.onError(
             'The Roadster model could not be loaded. The rest of the experience remains available.',
           )
